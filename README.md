@@ -224,7 +224,7 @@ overlay.submit({
 | ----------------------------------------- | ------------------------------------------- | ------: | ----: |
 | `@babywbx/liveflow`                       | `CONTRACT_VERSION`、共享类型与类型化错误    |       — |     — |
 | `@babywbx/liveflow/continuity`            | 连续性控制器与播放器 adapter 契约           | 5.6 KiB | 6 KiB |
-| `@babywbx/liveflow/danmaku`               | 有界弹幕调度核心                            | 6.8 KiB | 7 KiB |
+| `@babywbx/liveflow/danmaku`               | 有界弹幕调度核心                            | 7.0 KiB | 7 KiB |
 | `@babywbx/liveflow/danmaku/dom`           | 安全结构化 DOM renderer 与颜色工具          | 3.3 KiB | 4 KiB |
 | `@babywbx/liveflow/danmaku/inline-images` | 弹幕行内图片（表情、动图、emoji，按需加载） | 1.2 KiB | 2 KiB |
 | `@babywbx/liveflow/overlay`               | 实时事件引擎与共享预算协调器                | 6.2 KiB | 8 KiB |
@@ -239,7 +239,7 @@ overlay.submit({
 | `@babywbx/liveflow/xgplayer`              | 零静态播放器依赖的 XGPlayer-like seam       | 3.5 KiB | 4 KiB |
 
 体积由 `pnpm size:check` 压缩后 gzip 实测，超过预算列即 CI 失败。四个核心子路径合并实测
-20,197 字节（19.7 KiB），上限为 20 KiB。
+20,469 字节，上限为 20 KiB（20,480 字节）。
 
 <div align="right">
 
