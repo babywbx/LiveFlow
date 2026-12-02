@@ -464,34 +464,8 @@ export function createDanmakuEngine(options) {
             item.measuredAtFrame = retryFrame;
         const measuredById = new Map();
         try {
-            const measurements = unmeasured.length === 0 ? [] : renderer.measure(unmeasured.map((item) => item.message));
-            if (!Array.isArray(measurements)) {
-                throw new Error('measurement collection');
-            }
-            const measurementCount = measurements.length;
-            if (typeof measurementCount !== 'number' ||
-                !Number.isSafeInteger(measurementCount) ||
-                measurementCount < 0) {
-                throw new Error('measurement collection');
-            }
-            const retainedCount = Math.min(measurementCount, unmeasured.length);
-            for (let index = 0; index < retainedCount; index += 1) {
-                const measurement = measurements[index];
-                if (typeof measurement !== 'object' || measurement === null) {
-                    continue;
-                }
-                const id = Reflect.get(measurement, 'id');
-                const width = Reflect.get(measurement, 'width');
-                const height = Reflect.get(measurement, 'height');
-                if (typeof id === 'string' &&
-                    typeof width === 'number' &&
-                    Number.isFinite(width) &&
-                    width > 0 &&
-                    typeof height === 'number' &&
-                    Number.isFinite(height) &&
-                    height > 0) {
-                    measuredById.set(id, { id, width, height });
-                }
+            if (unmeasured.length > 0) {
+                measureInto(unmeasured.map((item) => item.message), measuredById);
             }
         }
         catch {
@@ -621,9 +595,7 @@ export function createDanmakuEngine(options) {
             if (mode !== 'scroll' || item.message.mode !== 'scroll') {
                 return -1;
             }
-            const gap = viewport.width - (scrollX(item, now) + item.width);
-            const requiredGap = requiredScrollGap(policy.scrollOverlapStartRatio * viewport.width, scrollSpeed, item.scrollPixelsPerMs);
-            slack = Math.min(slack, gap - requiredGap);
+            slack = Math.min(slack, scrollSlack(viewport.width, scrollSpeed, scrollX(item, now), item.width, item.scrollPixelsPerMs));
             if (slack < 0)
                 return slack;
         }
@@ -646,6 +618,36 @@ export function createDanmakuEngine(options) {
     }
     function collectPositions(now) {
         return visible.map((item) => ({ id: item.message.id, ...positionAt(item, now) }));
+    }
+    function measureInto(messages, measuredById) {
+        const measurements = renderer.measure(messages);
+        if (!Array.isArray(measurements)) {
+            throw new Error('measurement collection');
+        }
+        const measurementCount = measurements.length;
+        if (!Number.isSafeInteger(measurementCount) || measurementCount < 0) {
+            throw new Error('measurement collection');
+        }
+        const retainedCount = Math.min(measurementCount, messages.length);
+        for (let index = 0; index < retainedCount; index += 1) {
+            const measurement = measurements[index];
+            if (typeof measurement !== 'object' || measurement === null) {
+                continue;
+            }
+            const id = Reflect.get(measurement, 'id');
+            const width = Reflect.get(measurement, 'width');
+            const height = Reflect.get(measurement, 'height');
+            if (typeof id === 'string' &&
+                typeof width === 'number' &&
+                Number.isFinite(width) &&
+                width > 0 &&
+                typeof height === 'number' &&
+                Number.isFinite(height) &&
+                height > 0) {
+                measuredById.set(id, { id, width, height });
+            }
+        }
+        return retainedCount;
     }
     function positionAt(item, now) {
         if (stack) {
@@ -696,21 +698,22 @@ export function createDanmakuEngine(options) {
                     continue;
                 }
                 const leadingX = scrollX(leading, now);
-                const requiredGap = requiredScrollGap(trailingX - guardX, trailing.scrollPixelsPerMs, leading.scrollPixelsPerMs);
-                const gap = trailingX - (leadingX + leading.width);
-                if (gap >= requiredGap)
+                const slack = scrollSlack(trailingX, trailing.scrollPixelsPerMs, leadingX, leading.width, leading.scrollPixelsPerMs);
+                if (slack >= 0)
                     continue;
-                const nextX = leadingX - (requiredGap - gap);
-                const progress = (viewport.width - nextX) / (viewport.width + leading.width);
+                const progress = (viewport.width - leadingX - slack) / (viewport.width + leading.width);
                 setScrollProgress(leading, progress, now);
             }
         }
     }
-    function requiredScrollGap(protectedDistance, trailingSpeed, leadingSpeed) {
+    function scrollSlack(trailingX, trailingSpeed, leadingX, leadingWidth, leadingSpeed) {
         const closingSpeed = trailingSpeed - leadingSpeed;
-        return closingSpeed <= 0
-            ? policy.laneGap
-            : policy.laneGap + (protectedDistance * closingSpeed) / trailingSpeed;
+        const protectedDistance = Math.max(0, trailingX - viewport.width * (1 - policy.scrollOverlapStartRatio));
+        return (trailingX -
+            leadingX -
+            leadingWidth -
+            policy.laneGap -
+            (closingSpeed > 0 ? (protectedDistance * closingSpeed) / trailingSpeed : 0));
     }
     function setScrollProgress(item, progress, now) {
         const duration = scrollDuration(item.width, item.sampleRank);
@@ -775,13 +778,9 @@ export function createDanmakuEngine(options) {
     }
     function snapshotMetrics() {
         return {
-            received: metrics.received,
-            displayed: metrics.displayed,
-            dropped: metrics.dropped,
+            ...metrics,
             pendingDepth: pending.length,
             visible: visible.length,
-            frameBudgetOverruns: metrics.frameBudgetOverruns,
-            metadataDiscarded: metrics.metadataDiscarded,
             droppedByReason: { ...metrics.droppedByReason },
         };
     }
