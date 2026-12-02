@@ -143,7 +143,6 @@ export function createDomDanmakuRenderer(options: DomDanmakuRendererOptions): Da
             }
             throw new DanmakuRendererError('render')
           }
-          record.width = item.width
           place(record, item)
           active.set(item.message.id, record)
           fragment.append(record.root)
@@ -425,8 +424,9 @@ export function createDomDanmakuRenderer(options: DomDanmakuRendererOptions): Da
 
   function place(
     record: DomRecord,
-    position: Pick<DanmakuRenderPosition, 'x' | 'y' | 'restY'>,
+    position: Pick<DanmakuRenderPosition, 'x' | 'y' | 'restY' | 'width'>,
   ): void {
+    record.width = position.width ?? record.width
     const x =
       reducedMotion && !stack ? Math.max(0, (viewport.width - record.width) / 2) : position.x
     const y = reducedMotion ? (position.restY ?? position.y) : position.y

@@ -416,7 +416,11 @@ interface DanmakuEngine {
   pause(): void
   resume(): void
   clear(): void
-  resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>): void
+  resize(
+    viewport: DanmakuViewport,
+    policy?: Partial<DanmakuPolicy>,
+    options?: { remeasure?: boolean },
+  ): void
   destroy(): void
 }
 ```
@@ -428,6 +432,9 @@ interface DanmakuEngine {
 可选的 `layout` 决定排布方式。默认 `lanes` 按轨道排布滚动、顶部和底部消息。`stack` 把视口
 当作列表区域，消息逐条堆叠在画面一角，新消息从末尾滑入，旧消息被顶出后卸载，见
 [在画面角落显示列表式弹幕](./docs/how-to/stack-layout.md)。
+
+字号或样式变化后，`resize()` 传 `{ remeasure: true }` 会重新测量屏幕上的消息并按新尺寸
+排布，见[重新测量](./docs/reference/danmaku.md#重新测量)。
 
 ```ts
 interface DanmakuMessage {

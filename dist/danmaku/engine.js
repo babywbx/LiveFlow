@@ -184,7 +184,7 @@ export function createDanmakuEngine(options) {
                 });
             }
         },
-        resize(nextViewport, nextPolicy) {
+        resize(nextViewport, nextPolicy, options) {
             ensureActive();
             validateViewport(nextViewport);
             const resolvedPolicy = nextPolicy === undefined ? policy : resolvePolicy({ ...policy, ...nextPolicy });
@@ -199,13 +199,36 @@ export function createDanmakuEngine(options) {
                 item.measurement = null;
                 item.measuredAtFrame = 0;
             }
+            const sizes = options?.remeasure === true && new Map();
+            if (sizes) {
+                const messages = visible.map((item) => item.message);
+                const step = limits.maxMountsPerFrame;
+                callRenderer('measure', () => {
+                    for (let start = 0; start < messages.length;) {
+                        start += measureInto(messages.slice(start, start + step), sizes) || step;
+                    }
+                });
+                let top = visible[0]?.top ?? 0;
+                for (const item of visible) {
+                    const size = sizes.get(item.message.id);
+                    if (size !== undefined) {
+                        item.width = size.width;
+                        item.height = size.height;
+                    }
+                    if (stack) {
+                        item.top = top;
+                        stackEnd = top + item.height;
+                        top = stackEnd + (policy.stackGap ?? 0);
+                    }
+                }
+            }
             const unmounts = [];
             if (!stack) {
                 for (const item of visible) {
                     if (item.message.mode === 'scroll') {
                         const elapsed = scrollElapsed(item, now);
                         const previousX = previousWidth - elapsed * item.scrollPixelsPerMs;
-                        const progress = policy.scrollDurationMs === undefined || policy.scrollDurationMs === null
+                        const progress = sizes || (policy.scrollDurationMs ?? null) === null
                             ? (viewport.width - previousX) / (viewport.width + item.width)
                             : elapsed / (item.endAt - item.startAt);
                         setScrollProgress(item, progress, now);
@@ -216,7 +239,7 @@ export function createDanmakuEngine(options) {
                 const retained = [];
                 for (const item of visible) {
                     if (item.lane + item.laneSpan > laneCount ||
-                        retained.some((existing) => visibleItemsConflict(item, existing, now, previousLaneHeight))) {
+                        retained.some((existing) => visibleItemsConflict(item, existing, now, !sizes && previousLaneHeight))) {
                         unmounts.push(item.message.id);
                         recordDrop('no-lane');
                     }
@@ -230,7 +253,7 @@ export function createDanmakuEngine(options) {
             callRenderer('resize', () => {
                 renderer.resize(viewport);
             });
-            const updates = collectPositions(now);
+            const updates = collectPositions(now, !!sizes);
             if (updates.length > 0 || unmounts.length > 0) {
                 callRenderer('render', () => {
                     renderer.render({ timestamp: now, mounts: [], updates, unmounts });
@@ -608,7 +631,8 @@ export function createDanmakuEngine(options) {
         if (candidate.message.mode !== 'scroll' || existing.message.mode !== 'scroll') {
             return true;
         }
-        if (spansOverlap(candidate.lane, lanesForHeight(candidate.height, previousLaneHeight), existing.lane, lanesForHeight(existing.height, previousLaneHeight))) {
+        if (previousLaneHeight &&
+            spansOverlap(candidate.lane, lanesForHeight(candidate.height, previousLaneHeight), existing.lane, lanesForHeight(existing.height, previousLaneHeight))) {
             return false;
         }
         const candidateX = scrollX(candidate, now);
@@ -616,8 +640,12 @@ export function createDanmakuEngine(options) {
         return (candidateX < existingX + existing.width + policy.laneGap &&
             existingX < candidateX + candidate.width + policy.laneGap);
     }
-    function collectPositions(now) {
-        return visible.map((item) => ({ id: item.message.id, ...positionAt(item, now) }));
+    function collectPositions(now, sized) {
+        return visible.map((item) => ({
+            id: item.message.id,
+            ...positionAt(item, now),
+            ...(sized && { width: item.width }),
+        }));
     }
     function measureInto(messages, measuredById) {
         const measurements = renderer.measure(messages);

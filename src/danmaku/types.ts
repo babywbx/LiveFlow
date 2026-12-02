@@ -121,6 +121,7 @@ export interface DanmakuRenderPosition {
   readonly x: number
   readonly y: number
   readonly restY?: number
+  readonly width?: number
 }
 
 export interface DanmakuRenderFrame {
@@ -146,6 +147,10 @@ export type DanmakuDiagnosticCode =
   | 'clock-failed'
   | 'measurement-failed'
   | 'frame-budget-exceeded'
+
+export interface DanmakuResizeOptions {
+  readonly remeasure?: boolean
+}
 
 export interface DanmakuPushResult {
   readonly accepted: boolean
@@ -188,6 +193,10 @@ export interface DanmakuEngine {
   pause(): void
   resume(): void
   clear(): void
-  resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>): void
+  resize(
+    viewport: DanmakuViewport,
+    policy?: Partial<DanmakuPolicy>,
+    options?: DanmakuResizeOptions,
+  ): void
   destroy(): void
 }

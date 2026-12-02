@@ -433,7 +433,11 @@ interface DanmakuEngine {
   pause(): void
   resume(): void
   clear(): void
-  resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>): void
+  resize(
+    viewport: DanmakuViewport,
+    policy?: Partial<DanmakuPolicy>,
+    options?: { remeasure?: boolean },
+  ): void
   destroy(): void
 }
 ```
@@ -447,6 +451,10 @@ The optional `layout` picks the arrangement. The default `lanes` schedules scrol
 bottom messages onto lanes. `stack` treats the viewport as a list region: messages pile up row by
 row in a corner of the picture, new rows glide in at the end, and rows pushed out of the region are
 unmounted. See [Show a stacked list in a corner](./docs/how-to/stack-layout.md).
+
+After a font or style change, `resize()` with `{ remeasure: true }` measures the messages on
+screen again and lays them out at their new size. See
+[remeasuring](./docs/reference/danmaku.md#重新测量).
 
 ```ts
 interface DanmakuMessage {

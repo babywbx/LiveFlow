@@ -23,6 +23,7 @@ import type {
   DanmakuRenderFrame,
   DanmakuRenderItem,
   DanmakuRenderPosition,
+  DanmakuResizeOptions,
   DanmakuViewport,
 } from './types.js'
 import {
@@ -48,9 +49,9 @@ interface VisibleMessage {
   readonly sampleRank: number
   lane: number
   laneSpan: number
-  readonly width: number
-  readonly height: number
-  readonly top: number
+  width: number
+  height: number
+  top: number
   scrollPixelsPerMs: number
   startAt: number
   endAt: number
@@ -248,7 +249,11 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
         })
       }
     },
-    resize(nextViewport: DanmakuViewport, nextPolicy?: Partial<DanmakuPolicy>): void {
+    resize(
+      nextViewport: DanmakuViewport,
+      nextPolicy?: Partial<DanmakuPolicy>,
+      options?: DanmakuResizeOptions,
+    ): void {
       ensureActive()
       validateViewport(nextViewport)
       const resolvedPolicy =
@@ -264,6 +269,29 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
         item.measurement = null
         item.measuredAtFrame = 0
       }
+      const sizes = options?.remeasure === true && new Map<string, DanmakuMeasurement>()
+      if (sizes) {
+        const messages = visible.map((item) => item.message)
+        const step = limits.maxMountsPerFrame
+        callRenderer('measure', () => {
+          for (let start = 0; start < messages.length;) {
+            start += measureInto(messages.slice(start, start + step), sizes) || step
+          }
+        })
+        let top = visible[0]?.top ?? 0
+        for (const item of visible) {
+          const size = sizes.get(item.message.id)
+          if (size !== undefined) {
+            item.width = size.width
+            item.height = size.height
+          }
+          if (stack) {
+            item.top = top
+            stackEnd = top + item.height
+            top = stackEnd + (policy.stackGap ?? 0)
+          }
+        }
+      }
       const unmounts: string[] = []
       if (!stack) {
         for (const item of visible) {
@@ -271,7 +299,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
             const elapsed = scrollElapsed(item, now)
             const previousX = previousWidth - elapsed * item.scrollPixelsPerMs
             const progress =
-              policy.scrollDurationMs === undefined || policy.scrollDurationMs === null
+              sizes || (policy.scrollDurationMs ?? null) === null
                 ? (viewport.width - previousX) / (viewport.width + item.width)
                 : elapsed / (item.endAt - item.startAt)
             setScrollProgress(item, progress, now)
@@ -285,7 +313,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
           if (
             item.lane + item.laneSpan > laneCount ||
             retained.some((existing) =>
-              visibleItemsConflict(item, existing, now, previousLaneHeight),
+              visibleItemsConflict(item, existing, now, !sizes && previousLaneHeight),
             )
           ) {
             unmounts.push(item.message.id)
@@ -300,7 +328,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
       callRenderer('resize', () => {
         renderer.resize(viewport)
       })
-      const updates = collectPositions(now)
+      const updates = collectPositions(now, !!sizes)
       if (updates.length > 0 || unmounts.length > 0) {
         callRenderer('render', () => {
           renderer.render({ timestamp: now, mounts: [], updates, unmounts })
@@ -720,7 +748,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
     candidate: VisibleMessage,
     existing: VisibleMessage,
     now: number,
-    previousLaneHeight: number,
+    previousLaneHeight: number | false,
   ): boolean {
     if (!spansOverlap(candidate.lane, candidate.laneSpan, existing.lane, existing.laneSpan)) {
       return false
@@ -729,6 +757,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
       return true
     }
     if (
+      previousLaneHeight &&
       spansOverlap(
         candidate.lane,
         lanesForHeight(candidate.height, previousLaneHeight),
@@ -746,8 +775,12 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
     )
   }
 
-  function collectPositions(now: number): DanmakuRenderPosition[] {
-    return visible.map((item) => ({ id: item.message.id, ...positionAt(item, now) }))
+  function collectPositions(now: number, sized?: boolean): DanmakuRenderPosition[] {
+    return visible.map((item) => ({
+      id: item.message.id,
+      ...positionAt(item, now),
+      ...(sized && { width: item.width }),
+    }))
   }
 
   function measureInto(

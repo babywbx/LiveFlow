@@ -101,7 +101,6 @@ export function createDomDanmakuRenderer(options) {
                         }
                         throw new DanmakuRendererError('render');
                     }
-                    record.width = item.width;
                     place(record, item);
                     active.set(item.message.id, record);
                     fragment.append(record.root);
@@ -360,6 +359,7 @@ export function createDomDanmakuRenderer(options) {
         }
     }
     function place(record, position) {
+        record.width = position.width ?? record.width;
         const x = reducedMotion && !stack ? Math.max(0, (viewport.width - record.width) / 2) : position.x;
         const y = reducedMotion ? (position.restY ?? position.y) : position.y;
         if (record.x === x && record.y === y)

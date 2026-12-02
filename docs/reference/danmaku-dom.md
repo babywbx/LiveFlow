@@ -122,4 +122,6 @@ const renderer = createDomDanmakuRenderer({
 
 `stack` 排布下不做居中，改用核心提供的 `restY`，每一行直接出现在最终位置，不再滑动。
 
+位置更新带有 `width` 时（引擎重新测量之后），渲染器改用新宽度居中。
+
 `destroy()` 会移除监听器、活动节点、池节点、测量 probe 和根图层。重复调用安全。

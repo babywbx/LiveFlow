@@ -236,6 +236,48 @@ describe('DOM danmaku renderer lifecycle', () => {
     renderer.destroy()
   })
 
+  it('recentres a reduced-motion message after an update reports a new width', () => {
+    const fixture = createDomFixture(false, 0)
+    const renderer = createDomDanmakuRenderer({ container: fixture.container, reducedMotion: true })
+    const writes = vi.fn()
+    renderer.render({
+      timestamp: 0,
+      mounts: [
+        {
+          message: { id: 'a', receivedAt: 0, text: 'a', mode: 'scroll', priority: 0 },
+          lane: 0,
+          width: 120,
+          height: 24,
+          x: 320,
+          y: 0,
+        },
+      ],
+      updates: [],
+      unmounts: [],
+    })
+    const root = fixture.elements.find(
+      (element) => element.className === 'liveflow-danmaku__message',
+    )
+    if (root === undefined) throw new Error('missing mounted root')
+    Object.defineProperty(root.style, 'transform', { set: writes })
+
+    renderer.render({
+      timestamp: 16,
+      mounts: [],
+      unmounts: [],
+      updates: [{ id: 'a', x: 300, y: 0, width: 200 }],
+    })
+    renderer.render({
+      timestamp: 32,
+      mounts: [],
+      unmounts: [],
+      updates: [{ id: 'a', x: 280, y: 0 }],
+    })
+
+    expect(writes.mock.calls).toEqual([['translate3d(60px, 0px, 0)']])
+    renderer.destroy()
+  })
+
   it('retains a node whose removal must be retried', () => {
     const fixture = createDomFixture(false, 0)
     const renderer = createDomDanmakuRenderer({ container: fixture.container })

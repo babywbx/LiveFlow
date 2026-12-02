@@ -89,6 +89,7 @@ export interface DanmakuRenderPosition {
     readonly x: number;
     readonly y: number;
     readonly restY?: number;
+    readonly width?: number;
 }
 export interface DanmakuRenderFrame {
     readonly timestamp: number;
@@ -104,6 +105,9 @@ export interface DanmakuRenderer {
     destroy(): void;
 }
 export type DanmakuDiagnosticCode = 'metadata-discarded' | 'identities-truncated' | 'color-discarded' | 'renderer-failed' | 'clock-failed' | 'measurement-failed' | 'frame-budget-exceeded';
+export interface DanmakuResizeOptions {
+    readonly remeasure?: boolean;
+}
 export interface DanmakuPushResult {
     readonly accepted: boolean;
     readonly reason?: DanmakuDropReason;
@@ -141,6 +145,6 @@ export interface DanmakuEngine {
     pause(): void;
     resume(): void;
     clear(): void;
-    resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>): void;
+    resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>, options?: DanmakuResizeOptions): void;
     destroy(): void;
 }

@@ -44,7 +44,11 @@ interface DanmakuEngine {
   pause(): void
   resume(): void
   clear(): void
-  resize(viewport: DanmakuViewport, policy?: Partial<DanmakuPolicy>): void
+  resize(
+    viewport: DanmakuViewport,
+    policy?: Partial<DanmakuPolicy>,
+    options?: { remeasure?: boolean },
+  ): void
   destroy(): void
 }
 ```
@@ -62,10 +66,28 @@ interface DanmakuEngine {
   在途消息除放不下的以外都会保留。省略该参数时沿用当前策略；非法数值照常抛
   `InvalidDanmakuConfigurationError`。固定通过时长模式会把在途滚动消息按行程进度映射到新
   宽度；固定像素速度模式则保留当前绝对横坐标。`stack` 排布下，已挂载的行保留挂载时的尺寸与
-  间距，只跟随新的视口移动。
+  间距，只跟随新的视口移动。第三个参数传 `{ remeasure: true }` 时，引擎先重新测量全部可见
+  消息，再按新尺寸排布，见[重新测量](#重新测量)。
 - `destroy()` 取消帧任务并清空全部有界集合。重复销毁安全。销毁后的其他调用会抛错。
 
 引擎在空闲且没有等待消息时不申请动画帧。
+
+## 重新测量
+
+字号、字体或样式变化后，已挂载消息的实际尺寸会变，但引擎记录的仍是挂载时测得的尺寸。
+`resize(viewport, policy, { remeasure: true })` 会在同一次调用里：
+
+1. 通过 `measure()` 重新测量全部可见消息，并让等待消息在下一帧重新测量。一次调用可能多次
+   调用 `measure()`，每次最多 `maxMountsPerFrame` 条；渲染器只返回前一部分时，余下的消息
+   继续请求，直到全部测完。没有返回尺寸的消息保留原尺寸。
+2. 用新尺寸排布：两种速度模式都保持滚动消息的左边缘不动，文字向右伸缩；
+   按新高度重算占用的轨道数，放不下的按 `no-lane` 卸载；处在保护区里的后车与前车间距不足时，
+   前车向左让出位置；其余变大后与同轨道消息重叠的，较晚进入的那条按 `no-lane` 卸载。
+3. `stack` 排布按新高度和当前 `stackGap` 从第一行开始重新排列，后来的行接在新的末尾。
+4. 这一次 `render()` 的位置更新带有 `width`，即重新测量后的宽度，渲染器可以据此更新自己记录
+   的尺寸。其他帧的位置更新不带 `width`。
+
+`measure()` 抛错时，引擎进入失败状态并抛出 `phase` 为 `measure` 的 `DanmakuRendererError`。
 
 ## 消息模型
 
@@ -249,7 +271,7 @@ requiredGap = laneGap
 `stack` 排布下，渲染帧里的每个位置都带有 `restY`，即滑动结束后的纵坐标。渲染器需要减少
 动态效果时可以直接使用它。`mode`、`laneHeight`、`fixedDurationMs` 和各项滚动策略不参与
 列表排布，等待队列、去重、限速与过期规则不变。`resize()` 之后，新的 `stackGap` 只作用于
-之后进入的行。
+之后进入的行；带 `remeasure` 时全部行按新的 `stackGap` 重新排列。
 
 列表静止且没有等待消息时，引擎不申请动画帧。
 

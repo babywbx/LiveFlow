@@ -29,6 +29,7 @@ export type {
   DanmakuRenderItem,
   DanmakuRenderer,
   DanmakuRenderPosition,
+  DanmakuResizeOptions,
   DanmakuSender,
   DanmakuStackAnchor,
   DanmakuViewport,
