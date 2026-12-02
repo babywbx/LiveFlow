@@ -70,8 +70,12 @@ export function createDanmakuEngine(options) {
         },
     };
     return {
-        push(input) {
+        push(input, options) {
             ensureActive();
+            const elapsed = options?.elapsedMs ?? 0;
+            if (!(elapsed >= 0)) {
+                throw new InvalidDanmakuMessageError('elapsedMs');
+            }
             const clockNow = readNow();
             const now = pausedAt ?? clockNow;
             let required;
@@ -113,6 +117,7 @@ export function createDanmakuEngine(options) {
             }
             const item = {
                 message: sanitized.message,
+                elapsed: stack ? 0 : elapsed,
                 enqueuedAt: now,
                 expiresAt: now + policy.maxPendingAgeMs,
                 sequence: nextSequence,
@@ -523,17 +528,27 @@ export function createDanmakuEngine(options) {
                     : policy.fixedDurationMs;
             const scrollSpeed = scrolls ? (viewport.width + measurement.width) / duration : 0;
             const mode = candidate.message.mode;
-            const blocked = mode === blockedMode && laneSpan === blockedSpan && scrollSpeed === blockedSpeed;
-            const lane = stack ? 0 : blocked ? null : findLane(mode, laneSpan, scrollSpeed, now);
+            const elapsed = candidate.elapsed && candidate.elapsed + now - candidate.enqueuedAt;
+            if (elapsed >= duration) {
+                pending.splice(pendingIndex, 1);
+                recordDrop('expired');
+                continue;
+            }
+            const blocked = !elapsed && mode === blockedMode && laneSpan === blockedSpan && scrollSpeed === blockedSpeed;
+            const lane = stack
+                ? 0
+                : blocked
+                    ? null
+                    : findLane(mode, laneSpan, scrollSpeed, now, viewport.width - elapsed * scrollSpeed, measurement.width);
             if (lane === null) {
-                blockedMode = mode;
-                blockedSpan = laneSpan;
-                blockedSpeed = scrollSpeed;
-                if (now - candidate.enqueuedAt >= policy.maxLaneWaitMs) {
+                if (elapsed || now - candidate.enqueuedAt >= policy.maxLaneWaitMs) {
                     pending.splice(pendingIndex, 1);
                     recordDrop('no-lane');
                 }
                 else {
+                    blockedMode = mode;
+                    blockedSpan = laneSpan;
+                    blockedSpeed = scrollSpeed;
                     pendingIndex += 1;
                 }
                 continue;
@@ -551,10 +566,10 @@ export function createDanmakuEngine(options) {
                 height: measurement.height,
                 top,
                 scrollPixelsPerMs: scrollSpeed,
-                startAt: now,
-                endAt: now + duration,
+                startAt: now - elapsed,
+                endAt: now - elapsed + duration,
             };
-            visible.push(item);
+            insertSorted(visible, item, startsEarlier);
             mounted.push(item);
             displayTimes.push(now);
             metrics.displayed += 1;
@@ -581,13 +596,13 @@ export function createDanmakuEngine(options) {
             }
         }
     }
-    function findLane(mode, span, scrollSpeed, now) {
+    function findLane(mode, span, scrollSpeed, now, x, width) {
         if (span > laneCount) {
             return null;
         }
         if (mode === 'bottom') {
             for (let lane = laneCount - span; lane >= 0; lane -= 1) {
-                if (laneSlack(lane, span, mode, scrollSpeed, now) >= 0) {
+                if (laneSlack(lane, span, mode, scrollSpeed, now, x, width) >= 0) {
                     return lane;
                 }
             }
@@ -597,7 +612,7 @@ export function createDanmakuEngine(options) {
         let bestLane = null;
         let bestSlack = -1;
         for (let lane = 0; lane <= laneCount - span; lane += 1) {
-            const slack = laneSlack(lane, span, mode, scrollSpeed, now);
+            const slack = laneSlack(lane, span, mode, scrollSpeed, now, x, width);
             if (slack < 0)
                 continue;
             if (!freest || slack === Number.POSITIVE_INFINITY)
@@ -609,7 +624,7 @@ export function createDanmakuEngine(options) {
         }
         return bestLane;
     }
-    function laneSlack(lane, span, mode, scrollSpeed, now) {
+    function laneSlack(lane, span, mode, scrollSpeed, now, x, width) {
         let slack = Number.POSITIVE_INFINITY;
         for (const item of visible) {
             if (!spansOverlap(lane, span, item.lane, item.laneSpan)) {
@@ -618,7 +633,10 @@ export function createDanmakuEngine(options) {
             if (mode !== 'scroll' || item.message.mode !== 'scroll') {
                 return -1;
             }
-            slack = Math.min(slack, scrollSlack(viewport.width, scrollSpeed, scrollX(item, now), item.width, item.scrollPixelsPerMs));
+            const itemX = scrollX(item, now);
+            slack = Math.min(slack, itemX <= x
+                ? scrollSlack(x, scrollSpeed, itemX, item.width, item.scrollPixelsPerMs)
+                : scrollSlack(itemX, item.scrollPixelsPerMs, x, width, scrollSpeed));
             if (slack < 0)
                 return slack;
         }
@@ -727,7 +745,7 @@ export function createDanmakuEngine(options) {
                 }
                 const leadingX = scrollX(leading, now);
                 const slack = scrollSlack(trailingX, trailing.scrollPixelsPerMs, leadingX, leading.width, leading.scrollPixelsPerMs);
-                if (slack >= 0)
+                if (slack >= 0 || leadingX > trailingX)
                     continue;
                 const progress = (viewport.width - leadingX - slack) / (viewport.width + leading.width);
                 setScrollProgress(leading, progress, now);
@@ -861,6 +879,9 @@ function isBetterCandidate(candidate, existing) {
 }
 function isWorseCandidate(candidate, existing) {
     return isBetterCandidate(existing, candidate);
+}
+function startsEarlier(candidate, existing) {
+    return candidate.startAt < existing.startAt;
 }
 function isBetterForDisplay(candidate, existing) {
     if (candidate.message.priority !== existing.message.priority) {

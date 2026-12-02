@@ -411,7 +411,7 @@ XGPlayer seam 按 `media`、`video` 顺序解析媒体元素并以 `root` 作为
 import { createDanmakuEngine } from '@babywbx/liveflow/danmaku'
 
 interface DanmakuEngine {
-  push(message: DanmakuMessage): DanmakuPushResult
+  push(message: DanmakuMessage, options?: { elapsedMs?: number }): DanmakuPushResult
   getMetrics(): DanmakuMetrics
   pause(): void
   resume(): void
@@ -433,8 +433,10 @@ interface DanmakuEngine {
 当作列表区域，消息逐条堆叠在画面一角，新消息从末尾滑入，旧消息被顶出后卸载，见
 [在画面角落显示列表式弹幕](./docs/how-to/stack-layout.md)。
 
-字号或样式变化后，`resize()` 传 `{ remeasure: true }` 会重新测量屏幕上的消息并按新尺寸
-排布，见[重新测量](./docs/reference/danmaku.md#重新测量)。
+`push()` 的 `elapsedMs` 让切回页面或重建引擎时错过的消息直接出现在本该到达的位置，不必从
+右边缘重新进场。字号或样式变化后，`resize()` 传 `{ remeasure: true }` 会重新测量屏幕上的
+消息并按新尺寸排布。见[补位](./docs/reference/danmaku.md#补位)与
+[重新测量](./docs/reference/danmaku.md#重新测量)。
 
 ```ts
 interface DanmakuMessage {

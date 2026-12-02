@@ -105,6 +105,9 @@ export interface DanmakuRenderer {
     destroy(): void;
 }
 export type DanmakuDiagnosticCode = 'metadata-discarded' | 'identities-truncated' | 'color-discarded' | 'renderer-failed' | 'clock-failed' | 'measurement-failed' | 'frame-budget-exceeded';
+export interface DanmakuPushOptions {
+    readonly elapsedMs?: number;
+}
 export interface DanmakuResizeOptions {
     readonly remeasure?: boolean;
 }
@@ -140,7 +143,7 @@ export interface DanmakuEngineOptions extends EngineHooks {
     readonly policy?: Partial<DanmakuPolicy>;
 }
 export interface DanmakuEngine {
-    push(message: DanmakuMessage): DanmakuPushResult;
+    push(message: DanmakuMessage, options?: DanmakuPushOptions): DanmakuPushResult;
     getMetrics(): DanmakuMetrics;
     pause(): void;
     resume(): void;

@@ -39,7 +39,7 @@ const engine = createDanmakuEngine({
 
 ```ts
 interface DanmakuEngine {
-  push(message: DanmakuMessage): DanmakuPushResult
+  push(message: DanmakuMessage, options?: { elapsedMs?: number }): DanmakuPushResult
   getMetrics(): DanmakuMetrics
   pause(): void
   resume(): void
@@ -54,7 +54,8 @@ interface DanmakuEngine {
 ```
 
 - `push()` 同步校验并复制输入。返回 `accepted: true` 表示消息进入有界等待队列；不保证最终
-  一定展示，因为消息仍可能过期或因持续无可用轨道而丢弃。
+  一定展示，因为消息仍可能过期或因持续无可用轨道而丢弃。`elapsedMs` 声明这条消息在宿主那边
+  已经展示了多久，用于补位，见[补位](#补位)。
 - `getMetrics()` 返回计数器快照，不暴露内部可变集合。
 - `pause()` 停止唯一的帧调度器；重复暂停安全。
 - `resume()` 平移可见消息、等待消息、去重与限速窗口的时间基准；暂停期间新消息只平移其实际
@@ -71,6 +72,29 @@ interface DanmakuEngine {
 - `destroy()` 取消帧任务并清空全部有界集合。重复销毁安全。销毁后的其他调用会抛错。
 
 引擎在空闲且没有等待消息时不申请动画帧。
+
+## 补位
+
+宿主暂时没把消息交给引擎时（页面在后台、刚切回页面、刚重建引擎），屏幕上原本应该有一批正在
+滚动的消息。`push(message, { elapsedMs })` 让引擎把这条消息直接放在它本该到达的位置，而不是
+从右边缘重新进场：
+
+```ts
+for (const { message, receivedAt } of backlog) {
+  engine.push(message, { elapsedMs: performance.now() - receivedAt })
+}
+```
+
+- `elapsedMs` 必须是不小于 `0` 的数字，否则抛 `InvalidDanmakuMessageError`，`field` 为
+  `elapsedMs`。省略或传 `0` 与普通消息相同。
+- 挂载时实际已用时间是 `elapsedMs` 加上消息在等待队列里度过的时间，暂停时间不计入。已用时间
+  达到展示时长的消息不挂载，按 `expired` 丢弃。
+- 滚动消息按已用时间算出当前横坐标，再找一条在这个位置放得下的轨道：与同轨道的每条可见
+  消息都保持 `laneGap`，并且对处在保护区里的后车同样执行 `scrollOverlapStartRatio` 的追尾
+  保护。放不下时立即按 `no-lane` 丢弃，不等待轨道空出，免得过一会儿突然出现在画面中间。
+- 顶部与底部消息只缩短剩余展示时间，位置不变。
+- 补位消息照常计入接收与展示限速、去重和等待队列上限。
+- `stack` 排布忽略 `elapsedMs`，消息照常接在末尾。
 
 ## 重新测量
 

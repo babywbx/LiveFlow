@@ -428,7 +428,7 @@ Reference: [Adapters](./docs/reference/adapters.md),
 import { createDanmakuEngine } from '@babywbx/liveflow/danmaku'
 
 interface DanmakuEngine {
-  push(message: DanmakuMessage): DanmakuPushResult
+  push(message: DanmakuMessage, options?: { elapsedMs?: number }): DanmakuPushResult
   getMetrics(): DanmakuMetrics
   pause(): void
   resume(): void
@@ -452,8 +452,10 @@ bottom messages onto lanes. `stack` treats the viewport as a list region: messag
 row in a corner of the picture, new rows glide in at the end, and rows pushed out of the region are
 unmounted. See [Show a stacked list in a corner](./docs/how-to/stack-layout.md).
 
-After a font or style change, `resize()` with `{ remeasure: true }` measures the messages on
-screen again and lays them out at their new size. See
+`elapsedMs` on `push()` places a message the host missed (a hidden page, a rebuilt engine) where
+it would already be, instead of entering again from the right edge. After a font or style change,
+`resize()` with `{ remeasure: true }` measures the messages on screen again and lays them out at
+their new size. See [catch-up placement](./docs/reference/danmaku.md#补位) and
 [remeasuring](./docs/reference/danmaku.md#重新测量).
 
 ```ts

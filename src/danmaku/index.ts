@@ -24,6 +24,7 @@ export type {
   DanmakuMetrics,
   DanmakuMode,
   DanmakuPolicy,
+  DanmakuPushOptions,
   DanmakuPushResult,
   DanmakuRenderFrame,
   DanmakuRenderItem,

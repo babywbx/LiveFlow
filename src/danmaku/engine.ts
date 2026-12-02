@@ -19,6 +19,7 @@ import type {
   DanmakuMessage,
   DanmakuMetrics,
   DanmakuPolicy,
+  DanmakuPushOptions,
   DanmakuPushResult,
   DanmakuRenderFrame,
   DanmakuRenderItem,
@@ -36,6 +37,7 @@ import {
 
 interface PendingMessage {
   readonly message: DanmakuMessage
+  readonly elapsed: number
   enqueuedAt: number
   expiresAt: number
   readonly sequence: number
@@ -135,8 +137,12 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
   }
 
   return {
-    push(input: DanmakuMessage): DanmakuPushResult {
+    push(input: DanmakuMessage, options?: DanmakuPushOptions): DanmakuPushResult {
       ensureActive()
+      const elapsed = options?.elapsedMs ?? 0
+      if (!(elapsed >= 0)) {
+        throw new InvalidDanmakuMessageError('elapsedMs')
+      }
       const clockNow = readNow()
       const now = pausedAt ?? clockNow
       let required
@@ -177,6 +183,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
 
       const item: PendingMessage = {
         message: sanitized.message,
+        elapsed: stack ? 0 : elapsed,
         enqueuedAt: now,
         expiresAt: now + policy.maxPendingAgeMs,
         sequence: nextSequence,
@@ -620,17 +627,34 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
           : policy.fixedDurationMs
       const scrollSpeed = scrolls ? (viewport.width + measurement.width) / duration : 0
       const mode = candidate.message.mode
+      const elapsed = candidate.elapsed && candidate.elapsed + now - candidate.enqueuedAt
+      if (elapsed >= duration) {
+        pending.splice(pendingIndex, 1)
+        recordDrop('expired')
+        continue
+      }
       const blocked =
-        mode === blockedMode && laneSpan === blockedSpan && scrollSpeed === blockedSpeed
-      const lane = stack ? 0 : blocked ? null : findLane(mode, laneSpan, scrollSpeed, now)
+        !elapsed && mode === blockedMode && laneSpan === blockedSpan && scrollSpeed === blockedSpeed
+      const lane = stack
+        ? 0
+        : blocked
+          ? null
+          : findLane(
+              mode,
+              laneSpan,
+              scrollSpeed,
+              now,
+              viewport.width - elapsed * scrollSpeed,
+              measurement.width,
+            )
       if (lane === null) {
-        blockedMode = mode
-        blockedSpan = laneSpan
-        blockedSpeed = scrollSpeed
-        if (now - candidate.enqueuedAt >= policy.maxLaneWaitMs) {
+        if (elapsed || now - candidate.enqueuedAt >= policy.maxLaneWaitMs) {
           pending.splice(pendingIndex, 1)
           recordDrop('no-lane')
         } else {
+          blockedMode = mode
+          blockedSpan = laneSpan
+          blockedSpeed = scrollSpeed
           pendingIndex += 1
         }
         continue
@@ -647,10 +671,10 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
         height: measurement.height,
         top,
         scrollPixelsPerMs: scrollSpeed,
-        startAt: now,
-        endAt: now + duration,
+        startAt: now - elapsed,
+        endAt: now - elapsed + duration,
       }
-      visible.push(item)
+      insertSorted(visible, item, startsEarlier)
       mounted.push(item)
       displayTimes.push(now)
       metrics.displayed += 1
@@ -686,13 +710,15 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
     span: number,
     scrollSpeed: number,
     now: number,
+    x: number,
+    width: number,
   ): number | null {
     if (span > laneCount) {
       return null
     }
     if (mode === 'bottom') {
       for (let lane = laneCount - span; lane >= 0; lane -= 1) {
-        if (laneSlack(lane, span, mode, scrollSpeed, now) >= 0) {
+        if (laneSlack(lane, span, mode, scrollSpeed, now, x, width) >= 0) {
           return lane
         }
       }
@@ -702,7 +728,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
     let bestLane: number | null = null
     let bestSlack = -1
     for (let lane = 0; lane <= laneCount - span; lane += 1) {
-      const slack = laneSlack(lane, span, mode, scrollSpeed, now)
+      const slack = laneSlack(lane, span, mode, scrollSpeed, now, x, width)
       if (slack < 0) continue
       if (!freest || slack === Number.POSITIVE_INFINITY) return lane
       // Most free lane wins, so lulls thin out evenly
@@ -720,6 +746,8 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
     mode: DanmakuMessage['mode'],
     scrollSpeed: number,
     now: number,
+    x: number,
+    width: number,
   ): number {
     let slack = Number.POSITIVE_INFINITY
     for (const item of visible) {
@@ -729,15 +757,12 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
       if (mode !== 'scroll' || item.message.mode !== 'scroll') {
         return -1
       }
+      const itemX = scrollX(item, now)
       slack = Math.min(
         slack,
-        scrollSlack(
-          viewport.width,
-          scrollSpeed,
-          scrollX(item, now),
-          item.width,
-          item.scrollPixelsPerMs,
-        ),
+        itemX <= x
+          ? scrollSlack(x, scrollSpeed, itemX, item.width, item.scrollPixelsPerMs)
+          : scrollSlack(itemX, item.scrollPixelsPerMs, x, width, scrollSpeed),
       )
       if (slack < 0) return slack
     }
@@ -885,7 +910,7 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
           leading.width,
           leading.scrollPixelsPerMs,
         )
-        if (slack >= 0) continue
+        if (slack >= 0 || leadingX > trailingX) continue
         const progress = (viewport.width - leadingX - slack) / (viewport.width + leading.width)
         setScrollProgress(leading, progress, now)
       }
@@ -1038,6 +1063,10 @@ function isBetterCandidate(candidate: PendingMessage, existing: PendingMessage):
 
 function isWorseCandidate(candidate: PendingMessage, existing: PendingMessage): boolean {
   return isBetterCandidate(existing, candidate)
+}
+
+function startsEarlier(candidate: VisibleMessage, existing: VisibleMessage): boolean {
+  return candidate.startAt < existing.startAt
 }
 
 function isBetterForDisplay(candidate: PendingMessage, existing: PendingMessage): boolean {
