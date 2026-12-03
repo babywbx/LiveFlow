@@ -107,7 +107,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.2.0",
     "esbuild": "^0.28.1",
     "oxfmt": "^0.75.0",
