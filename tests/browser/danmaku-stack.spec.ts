@@ -69,6 +69,42 @@ test('stacks wrapped rows from the bottom edge without overlap and drops rows th
   await expect(page.locator('#reduced')).toHaveAttribute('data-offset', '0')
 })
 
+test('rewraps and restacks visible rows when a remeasuring resize narrows and widens the list', async ({
+  page,
+}) => {
+  await page.goto(origin)
+  const resizable = page.locator('#resizable')
+  await expect(resizable).toHaveAttribute('data-settled', 'true')
+  const rows = resizable.locator('.liveflow-danmaku__message:not([aria-hidden])')
+  await expect(rows).toHaveCount(3)
+
+  for (const width of [120, 480, 240]) {
+    await page.evaluate((next) => window.resizeStack?.(next), width)
+    const frame = await resizable.boundingBox()
+    if (frame === null) throw new Error('resizable fixture is not visible')
+    const boxes = await rows.evaluateAll((nodes): RowBox[] =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, right: rect.right, height: rect.height }
+      }),
+    )
+    for (const [index, box] of boxes.entries()) {
+      expect(box.right).toBeLessThanOrEqual(frame.x + width + 0.5)
+      const previous = boxes[index - 1]
+      if (previous !== undefined) {
+        expect(Math.abs(box.top - previous.bottom - STACK_GAP)).toBeLessThanOrEqual(0.5)
+      }
+    }
+    expect(Math.abs((boxes.at(-1)?.bottom ?? 0) - (frame.y + frame.height))).toBeLessThanOrEqual(1)
+  }
+})
+
+declare global {
+  interface Window {
+    resizeStack?: (width: number) => void
+  }
+}
+
 const fixtureHtml = `<!doctype html>
 <html>
   <head>
@@ -81,6 +117,7 @@ const fixtureHtml = `<!doctype html>
   <body>
     <div id="fixture" class="box"></div>
     <div id="reduced" class="box"></div>
+    <div id="resizable" class="box"></div>
     <button id="flood">flood</button>
     <script type="module">
       import { createDanmakuEngine } from '/danmaku/index.js'
@@ -135,6 +172,19 @@ const fixtureHtml = `<!doctype html>
         }
         fixture.dataset.flooded = 'true'
       }, { once: true })
+
+      const resizable = document.querySelector('#resizable')
+      const stretchy = create(resizable, false)
+      stretchy.push(message('a', 'short row'))
+      stretchy.push(message('b', 'a long synthetic row that has to wrap onto another line here'))
+      stretchy.push(message('c', 'last row'))
+      window.resizeStack = (width) => {
+        resizable.style.width = String(width) + 'px'
+        stretchy.resize({ width, height: 120 }, undefined, { remeasure: true })
+      }
+      setTimeout(() => {
+        resizable.dataset.settled = 'true'
+      }, 600)
 
       const reduced = document.querySelector('#reduced')
       const still = create(reduced, true)

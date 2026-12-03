@@ -11,6 +11,7 @@ import {
   type DanmakuRenderer,
   type DanmakuRenderFrame,
   type DanmakuRenderPosition,
+  type DanmakuViewport,
 } from '../../src/danmaku/index.js'
 import { CONTRACT_VERSION } from '../../src/index.js'
 import { FakeClock } from '../fixtures/fake-clock.js'
@@ -22,9 +23,12 @@ class SizedRenderer implements DanmakuRenderer {
   height = 20
   perCall = Number.POSITIVE_INFINITY
   failing = false
+  viewportWidth = 0
+  readonly measuredAt: number[] = []
 
   measure(messages: readonly DanmakuMessage[]): readonly DanmakuMeasurement[] {
     if (this.failing) throw new Error('measure failed')
+    this.measuredAt.push(this.viewportWidth)
     return messages
       .slice(0, this.perCall)
       .map((message) => ({ id: message.id, width: this.width, height: this.height }))
@@ -35,7 +39,9 @@ class SizedRenderer implements DanmakuRenderer {
     for (const item of frame.mounts) this.lanes.set(item.message.id, item.lane)
   }
 
-  resize(): void {}
+  resize(viewport: DanmakuViewport): void {
+    this.viewportWidth = viewport.width
+  }
 
   setPaused(): void {}
 
@@ -202,6 +208,17 @@ describe('danmaku remeasure on resize', () => {
     fixture.engine.push(message('c'))
     fixture.clock.advanceBy(16)
     expect(row(fixture, 'c').y - row(fixture, 'b').y).toBe(34)
+    fixture.engine.destroy()
+  })
+
+  it('measures list rows at the width they are resized to', () => {
+    const fixture = createFixture(200, {}, 'stack')
+    fixture.engine.push(message('a'))
+    fixture.clock.advanceBy(16)
+
+    fixture.engine.resize({ width: 240, height: 200 }, undefined, { remeasure: true })
+
+    expect(fixture.renderer.measuredAt.at(-1)).toBe(240)
     fixture.engine.destroy()
   })
 

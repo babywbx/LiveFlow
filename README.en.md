@@ -244,7 +244,7 @@ and never statically pulls in an engine or a player runtime.
 | `@babywbx/liveflow/xgplayer`              | XGPlayer-like seam with no static player dependency                 | 3.5 KiB |  4 KiB |
 
 Measured minified and gzipped by `pnpm size:check`, which fails CI on any regression past the
-budget column. The four core subpaths combined measure 20,469 bytes against a 20 KiB (20,480 byte)
+budget column. The four core subpaths combined measure 20,468 bytes against a 20 KiB (20,480 byte)
 ceiling.
 
 <div align="right">

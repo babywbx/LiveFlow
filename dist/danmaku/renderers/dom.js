@@ -89,8 +89,6 @@ export function createDomDanmakuRenderer(options) {
                         throw new InvalidDanmakuMessageError('id');
                     }
                     const record = acquire();
-                    if (stack)
-                        wrapWithin(record.root, viewport.width);
                     try {
                         populateNode(record.root, item.message, record.disposables);
                     }
@@ -359,7 +357,11 @@ export function createDomDanmakuRenderer(options) {
         }
     }
     function place(record, position) {
-        record.width = position.width ?? record.width;
+        if (position.width !== undefined) {
+            record.width = position.width;
+            if (stack)
+                wrapWithin(record.root, viewport.width);
+        }
         const x = reducedMotion && !stack ? Math.max(0, (viewport.width - record.width) / 2) : position.x;
         const y = reducedMotion ? (position.restY ?? position.y) : position.y;
         if (record.x === x && record.y === y)

@@ -276,6 +276,9 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
         item.measurement = null
         item.measuredAtFrame = 0
       }
+      callRenderer('resize', () => {
+        renderer.resize(viewport)
+      })
       const sizes = options?.remeasure === true && new Map<string, DanmakuMeasurement>()
       if (sizes) {
         const messages = visible.map((item) => item.message)
@@ -332,9 +335,6 @@ export function createDanmakuEngine(options: DanmakuEngineOptions): DanmakuEngin
         visible.length = 0
         visible.push(...retained)
       }
-      callRenderer('resize', () => {
-        renderer.resize(viewport)
-      })
       const updates = collectPositions(now, !!sizes)
       if (updates.length > 0 || unmounts.length > 0) {
         callRenderer('render', () => {

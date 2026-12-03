@@ -239,7 +239,7 @@ overlay.submit({
 | `@babywbx/liveflow/xgplayer`              | 零静态播放器依赖的 XGPlayer-like seam       | 3.5 KiB | 4 KiB |
 
 体积由 `pnpm size:check` 压缩后 gzip 实测，超过预算列即 CI 失败。四个核心子路径合并实测
-20,469 字节，上限为 20 KiB（20,480 字节）。
+20,468 字节，上限为 20 KiB（20,480 字节）。
 
 <div align="right">
 

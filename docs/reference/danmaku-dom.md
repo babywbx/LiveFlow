@@ -53,7 +53,8 @@ const renderer = createDomDanmakuRenderer({
 
 传入 `layout: 'stack'` 后，测量 probe 和每一行都以视口宽度为 `max-width`，并允许折行
 （`white-space: normal`、`overflow-wrap: anywhere`），所以 `measure()` 返回的是折行后的实际
-尺寸。一行挂载后保留当时的宽度上限，视口变化只影响之后的行。
+尺寸。一行挂载后保留当时的宽度上限，视口变化只影响之后的行。引擎带 `remeasure` 调整尺寸时，
+那一次位置更新带有 `width`，可见的行随之改用新的视口宽度折行。
 
 头像和身份图片在加载完成前没有固有尺寸。样式必须给它们固定宽高，否则图片加载后行高变化，
 会与相邻的行重叠。测量阶段不加载头像图片。
